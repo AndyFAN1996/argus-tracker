@@ -1,3 +1,7 @@
+## 0.0.7
+
+- fix resnapshot masking unrelated nodes: node ids restart from zero, so stale sanitizer entries could obscure or hide newly registered nodes
+
 ## 0.0.6
 
 - add a public `resnapshot()` API for refreshing the recorded DOM snapshot

@@ -1163,6 +1163,9 @@ export default class App {
     if (!this.active() || this.options.crossdomain?.enabled) {
       return
     }
+    // observe() restarts node ids from zero, so sanitizer entries keyed by the
+    // previous ids would obscure or hide unrelated nodes that reuse them.
+    this.sanitizer.clear()
     this.observer.resnapshot()
   }
 
