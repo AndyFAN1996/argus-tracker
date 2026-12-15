@@ -1,3 +1,7 @@
+## 0.0.8
+
+- capture only failed network responses: non-200 status codes or business responses with a `code` other than `0`
+
 ## 0.0.7
 
 - fix resnapshot masking unrelated nodes: node ids restart from zero, so stale sanitizer entries could obscure or hide newly registered nodes
