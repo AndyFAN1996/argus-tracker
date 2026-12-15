@@ -18,6 +18,11 @@ interface ResponseData {
   headers: Record<string, string>
 }
 
+interface BusinessCode {
+  hasCode: boolean
+  value: unknown
+}
+
 export interface RequestResponseData {
   readonly status: number
   readonly method: string
@@ -46,6 +51,35 @@ function strMethod(method?: string) {
 }
 
 type Sanitizer = (data: RequestResponseData) => RequestResponseData | null
+
+function getBusinessCode(body: unknown): BusinessCode {
+  let parsed = body
+  if (typeof body === 'string') {
+    if (!body.trim()) {
+      return { hasCode: false, value: undefined }
+    }
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      return { hasCode: false, value: undefined }
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { hasCode: false, value: undefined }
+  }
+  if (!Object.prototype.hasOwnProperty.call(parsed, 'code')) {
+    return { hasCode: false, value: undefined }
+  }
+  return { hasCode: true, value: (parsed as { code: unknown }).code }
+}
+
+function shouldCaptureResponse(data: RequestResponseData) {
+  if (data.status !== 200) {
+    return true
+  }
+  const businessCode = getBusinessCode(data.response.body)
+  return businessCode.hasCode && businessCode.value !== 0
+}
 
 export interface Options {
   sessionTokenHeader: string | boolean
@@ -101,6 +135,9 @@ export default function (app: App, opts: Partial<Options> = {}) {
   }
 
   function sanitize(reqResInfo: RequestResponseData) {
+    if (!shouldCaptureResponse(reqResInfo)) {
+      return null
+    }
     if (!options.capturePayload || app.sanitizer.privateMode) {
       // @ts-ignore
       delete reqResInfo.request.body
