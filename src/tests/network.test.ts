@@ -39,6 +39,13 @@ describe('Network response filtering', () => {
     return createNetworkProxy.mock.calls[0][3]
   }
 
+  const setupSendMessage = (options = {}) => {
+    createNetworkProxy.mockClear()
+    mockApp.send.mockClear()
+    Network(mockApp, { useProxy: true, ...options })
+    return createNetworkProxy.mock.calls[0][4]
+  }
+
   beforeEach(() => {
     sanitize = setupNetwork({ capturePayload: true })
   })
@@ -66,5 +73,37 @@ describe('Network response filtering', () => {
     expect(failedResponse).not.toBeNull()
     expect(failedResponse.request.body).toBeUndefined()
     expect(failedResponse.response.body).toBeUndefined()
+  })
+
+  test('drops beacon requests because sendBeacon never reports an HTTP status', () => {
+    const sendMessage = setupSendMessage({ capturePayload: true })
+    sendMessage({
+      requestType: 'beacon',
+      method: 'POST',
+      url: 'https://example.com/sa.gif?project=production',
+      request: '{"headers":{},"body":null}',
+      response: '{"headers":{},"body":null}',
+      status: 0,
+      startTime: 1000,
+      duration: 0,
+      responseSize: 0,
+    })
+    expect(mockApp.send).not.toHaveBeenCalled()
+  })
+
+  test('keeps non-beacon requests that report status 0', () => {
+    const sendMessage = setupSendMessage({ capturePayload: true })
+    sendMessage({
+      requestType: 'xhr',
+      method: 'GET',
+      url: 'https://example.com/api/aborted',
+      request: '{"headers":{},"body":null}',
+      response: '{"headers":{},"body":null}',
+      status: 0,
+      startTime: 1000,
+      duration: 12,
+      responseSize: 0,
+    })
+    expect(mockApp.send).toHaveBeenCalledTimes(1)
   })
 })
