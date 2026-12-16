@@ -177,6 +177,12 @@ export default function (app: App, opts: Partial<Options> = {}) {
         setSessionTokenHeader,
         sanitize,
         (message) => {
+          // navigator.sendBeacon is fire-and-forget: the browser never exposes
+          // an HTTP status, so the proxy reports 0 for every beacon. Treating 0
+          // as "not 200" would capture every analytics pixel as a failure.
+          if (message.requestType === 'beacon') {
+            return
+          }
           if (options.failuresOnly && message.status < 400) {
             return
           }
