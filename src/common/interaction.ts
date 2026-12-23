@@ -43,6 +43,15 @@ type QEmpty = {
   type: 'queue_empty'
 }
 
+type UnauthorisedRestart = {
+  type: 'restart'
+  reason: 'unauthorised'
+}
+
+type BatchSent = {
+  type: 'batch_sent'
+}
+
 export type FromWorkerData =
   | 'a_stop'
   | 'a_start'
@@ -50,3 +59,5 @@ export type FromWorkerData =
   | 'not_init'
   | { type: 'compress'; batch: Uint8Array; batchNum: number }
   | QEmpty
+  | UnauthorisedRestart
+  | BatchSent

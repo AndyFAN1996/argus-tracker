@@ -83,6 +83,9 @@ interface OnStartInfo {
 // @ts-ignore
 const workerBodyFn = global.WEBWORKER_BODY
 const CANCELED = 'canceled' as const
+export const UNAUTHORISED_RESTART_LIMIT = 'unauthorised_restart_limit' as const
+const MAX_UNAUTHORISED_RESTARTS = 4
+const UNAUTHORISED_RESTART_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000]
 const bufferStorageKey = 'or_buffer_1'
 
 type SuccessfulStart = OnStartInfo & {
@@ -807,6 +810,10 @@ export default class App {
             this.debug.error('Worker restart failed', e)
           })
       })
+    } else if (typeof data === 'object' && data.type === 'restart') {
+      this.handleUnauthorisedRestart()
+    } else if (typeof data === 'object' && data.type === 'batch_sent') {
+      this.unauthorisedRestarts = 0
     } else if (data === 'not_init') {
       this.debug.warn('OR WebWorker: writer not initialised. Restarting tracker')
     } else if (data.type === 'failure') {
@@ -846,6 +853,29 @@ export default class App {
     } else if (data.type === 'queue_empty') {
       this.onSessionSent()
     }
+  }
+
+  private handleUnauthorisedRestart(): void {
+    void this.waitStatus(ActivityState.NotActive).then(async () => {
+      this.allowAppStart()
+      if (this.unauthorisedRestartLimitReached) return
+      if (this.unauthorisedRestarts >= MAX_UNAUTHORISED_RESTARTS) {
+        this.unauthorisedRestartLimitReached = true
+        this.debug.warn('OpenReplay: unauthorised restart limit reached, recording stopped.')
+        return
+      }
+      this.unauthorisedRestarts += 1
+      const backoffMs = UNAUTHORISED_RESTART_BACKOFF_MS[this.unauthorisedRestarts - 1]
+      await new Promise((resolve) => setTimeout(resolve, backoffMs))
+      if (this.unauthorisedRestartLimitReached) return
+      return this.start(this.prevOpts, true)
+        .then((r) => {
+          this.debug.info('Worker restart after unauthorised ingest', r)
+        })
+        .catch((e) => {
+          this.debug.error('Worker restart failed', e)
+        })
+    })
   }
 
   private _debug(context: string, e: any) {
@@ -1441,11 +1471,19 @@ export default class App {
   }
 
   prevOpts: StartOptions = {}
+  private unauthorisedRestarts = 0
+  private unauthorisedRestartLimitReached = false
   private async _start(
     startOpts: StartOptions = {},
     resetByWorker = false,
     conditionName?: string,
   ): Promise<StartPromiseReturn> {
+    if (!resetByWorker) {
+      this.unauthorisedRestarts = 0
+    }
+    if (this.unauthorisedRestartLimitReached) {
+      return Promise.resolve(UnsuccessfulStart(UNAUTHORISED_RESTART_LIMIT))
+    }
     if (Object.keys(startOpts).length !== 0) {
       this.prevOpts = startOpts
     }
