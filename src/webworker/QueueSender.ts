@@ -50,6 +50,7 @@ export default class QueueSender {
     private readonly pageNo = 0,
     private readonly onNetworkMode?: (weak: boolean) => void,
     private readonly onPressure?: (level: PressureLevel) => void,
+    private readonly onBatchSent?: () => void,
   ) {
     this.ingestURL = ingestBaseURL + INGEST_PATH
   }
@@ -236,6 +237,7 @@ export default class QueueSender {
         const duration = Date.now() - startedAt
         if (response.status === 401) {
           this.busy = false
+          this.discardCurrent(item)
           this.onUnauthorised()
           return
         }
@@ -281,11 +283,22 @@ export default class QueueSender {
     this.busy = false
     this.updatePressure()
     if (item.persisted && this.store.available) void this.store.delete(item.key).catch(() => undefined)
+    this.onBatchSent?.()
 
     const pacedDelay = this.weakNetwork && this.pressureLevel < 70
       ? Math.min(MAX_PACING_MS, Math.max(2000, duration))
       : 0
     setTimeout(() => this.drain(), pacedDelay)
+  }
+
+  private discardCurrent(item: QueueItem): void {
+    if (this.current === item) this.current = null
+    this.totalQueueBytes = Math.max(0, this.totalQueueBytes - item.size)
+    this.updatePressure()
+    if (item.persisted && this.store.available) {
+      void this.store.delete(item.key).catch(() => undefined)
+    }
+    item.persisted = false
   }
 
   private failCurrent(reason: string) {

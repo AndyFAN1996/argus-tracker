@@ -1,5 +1,8 @@
 import { describe, expect, test, jest, beforeEach, afterEach } from '@jest/globals'
 import QueueSender from './QueueSender.js'
+import BatchStore, { StoredBatch } from './BatchStore.js'
+
+jest.mock('./BatchStore.js')
 
 global.fetch = () => Promise.resolve(new Response()) // jsdom does not have it
 
@@ -39,7 +42,14 @@ function defaultQueueSender({
 }
 
 describe('QueueSender', () => {
+  beforeEach(() => {
+    jest
+      .mocked(BatchStore)
+      .mockImplementation(() => ({ available: false }) as unknown as jest.MockedObject<BatchStore>)
+  })
+
   afterEach(() => {
+    jest.mocked(BatchStore).mockReset()
     jest.restoreAllMocks()
     jest.useRealTimers()
   })
@@ -162,6 +172,58 @@ describe('QueueSender', () => {
       expect(onUnauthorised).toHaveBeenCalled()
       done()
     }, 100)
+  })
+  test('Drops the rejected batch and its stored copy on 401', async () => {
+    const store = {
+      available: true,
+      put: jest.fn<(batch: StoredBatch) => Promise<void>>().mockResolvedValue(undefined),
+      get: jest.fn<(key: string) => Promise<StoredBatch | undefined>>().mockResolvedValue(undefined),
+      delete: jest.fn<(key: string) => Promise<void>>().mockResolvedValue(undefined),
+      list: jest.fn<(url: string) => Promise<StoredBatch[]>>().mockResolvedValue([]),
+    }
+    jest.mocked(BatchStore).mockImplementation(() => store as unknown as jest.MockedObject<BatchStore>)
+    const onUnauthorised = jest.fn()
+    const queueSender = defaultQueueSender({ onUnauthorised })
+    const fetchMock = mockFetch(401)
+
+    queueSender.authorise(randomToken)
+    await flushAsync()
+    queueSender.push(sampleArray)
+    await flushAsync()
+    await flushAsync()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(onUnauthorised).toHaveBeenCalledTimes(1)
+    expect(store.put).toHaveBeenCalledTimes(1)
+    expect(store.delete).toHaveBeenCalledTimes(1)
+    expect(store.delete.mock.calls[0][0]).toContain(`${baseURL}/v1/web/i`)
+    // @ts-ignore
+    expect(queueSender['current']).toBeNull()
+    expect(queueSender.getQueueStatus()).toBe(true)
+  })
+  test('Notifies the worker when a batch is accepted', async () => {
+    const onBatchSent = jest.fn()
+    const queueSender = new QueueSender(
+      baseURL,
+      () => {},
+      () => {},
+      10,
+      1000,
+      undefined,
+      0,
+      undefined,
+      undefined,
+      onBatchSent,
+    )
+    const fetchMock = mockFetch(200)
+
+    queueSender.authorise(randomToken)
+    queueSender.push(sampleArray)
+    await flushAsync()
+    await flushAsync()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(onBatchSent).toHaveBeenCalledTimes(1)
   })
   //Test onFailure
   //Test attempts timeout/ attempts count (toBeCalledTimes on one batch)

@@ -71,12 +71,16 @@ function reset(): Promise<any> {
   })
 }
 
-function initiateRestart(): void {
+function initiateRestart(reason?: 'unauthorised'): void {
   if ([WorkerStatus.Stopped, WorkerStatus.Stopping].includes(workerStatus)) return
   postMessage('a_stop')
   // eslint-disable-next-line
   reset().then(() => {
-    postMessage('a_start')
+    if (reason === 'unauthorised') {
+      postMessage({ type: 'restart', reason })
+    } else {
+      postMessage('a_start')
+    }
   })
 }
 
@@ -151,7 +155,7 @@ self.onmessage = ({ data }: { data: ToWorkerData }): any => {
       data.ingestPoint,
       () => {
         // onUnauthorised
-        initiateRestart()
+        initiateRestart('unauthorised')
       },
       (reason) => {
         // onFailure
@@ -168,6 +172,7 @@ self.onmessage = ({ data }: { data: ToWorkerData }): any => {
         pressureLevel = level
         if (level >= 70) finalize()
       },
+      () => postMessage({ type: 'batch_sent' }),
     )
     writer = new BatchWriter(
       data.pageNo,

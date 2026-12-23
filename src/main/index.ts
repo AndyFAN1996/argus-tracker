@@ -1,6 +1,7 @@
 import App from './app/index'
 
 export { default as App } from './app/index.js'
+export { UNAUTHORISED_RESTART_LIMIT } from './app/index.js'
 
 import { UserAnonymousID, CustomEvent, CustomIssue, Incident } from './app/messages.gen.js'
 import * as _Messages from './app/messages.gen.js'

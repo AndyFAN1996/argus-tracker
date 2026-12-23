@@ -1,3 +1,12 @@
+## 0.0.10
+
+- stop recording instead of restarting forever when the ingest endpoint keeps rejecting the session token with 401:
+  restarts back off exponentially and are capped per tracker instance, a locked instance fails `start()` with the exported `UNAUTHORISED_RESTART_LIMIT` reason, and rejected batches are dropped from the upload store
+
+## 0.0.9
+
+- skip beacon network requests
+
 ## 0.0.8
 
 - capture only failed network responses: non-200 status codes or business responses with a `code` other than `0`
